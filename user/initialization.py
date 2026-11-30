@@ -1,24 +1,36 @@
+# -*- coding: utf-8 -*-
+"""读 config.json：目标服务器地址 + 车辆身份。"""
 import json
 import os
 
-def get_ws_uri():
-    # 获取当前文件所在目录，确保能找到同级的 config.json
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    config_path = os.path.join(current_dir, "config.json")
+CONFIG_NAME = "config.json"
 
-    if not os.path.exists(config_path):
-        raise FileNotFoundError(f"找不到配置文件: {config_path}")
-    
-    with open(config_path, "r", encoding="utf-8") as f:
-        config = json.load(f)
-    
+
+def config_path():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), CONFIG_NAME)
+
+
+def load_config():
+    path = config_path()
+    if not os.path.exists(path):
+        raise FileNotFoundError("找不到配置文件: %s" % path)
+
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def get_ws_uri(config=None):
+    """拼出 ws://<ip>:<port>。config 传进来可以避免重复读盘。"""
+    if config is None:
+        config = load_config()
+
     target_name = config.get("current_target")
     servers = config.get("servers", {})
-    
+
     if target_name not in servers:
-        raise ValueError(f"配置错误: 找不到名为 '{target_name}' 的服务器")
-    
+        raise ValueError("配置错误: 找不到名为 '%s' 的服务器" % target_name)
+
     target = servers[target_name]
-    uri = f"ws://{target['ip']}:{target['port']}"
-    print(f"[初始化] 加载目标: {target_name} -> {uri}")
+    uri = "ws://%s:%s" % (target["ip"], target["port"])
+    print("[初始化] 加载目标: %s -> %s" % (target_name, uri))
     return uri

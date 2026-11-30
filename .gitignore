@@ -1,0 +1,18 @@
+# 运行数据：地图/信息流/合成图都是"收到就覆盖"的运行时产物，不该进版本库
+MAP/
+temp/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 虚拟环境
+yolo_env/
+.venv/
+venv/
+
+# 模型权重
+*.pt
+*.onnx
+*.engine
