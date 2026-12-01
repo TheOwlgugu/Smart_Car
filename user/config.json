@@ -1,6 +1,6 @@
 {
     "current_target": "lab_pc",
-    
+    "car_id": "car01",
     "servers": {
         "home_pc": {
             "ip": "100.111.32.12",
@@ -14,5 +14,19 @@
             "ip": "100.122.44.68",
             "port": "8082"
         }
+    },
+    "motion": {
+        "car_mode": "wheeltec_r550",
+        "port": "/dev/ttyTHS1",
+        "baudrate": 115200,
+        "cell_size": 1.0,
+        "max_speed": 0.5,
+        "max_yaw_rate": 1.0,
+        "watchdog": 0.3
+    },
+    "teleop": {
+        "device": "/dev/input/js0",
+        "deadzone": 0.15,
+        "deadman_button": 5
     }
 }
