@@ -17,7 +17,7 @@
     },
     "motion": {
         "car_mode": "wheeltec_r550",
-        "port": "/dev/ttyACM0",
+        "port": "/dev/ttycar",
         "baudrate": 115200,
         "cell_size": 1.0,
         "max_speed": 0.5,
