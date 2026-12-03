@@ -17,7 +17,7 @@
     },
     "motion": {
         "car_mode": "wheeltec_r550",
-        "port": "/dev/ttyTHS1",
+        "port": "/dev/ttyACM0",
         "baudrate": 115200,
         "cell_size": 1.0,
         "max_speed": 0.5,
@@ -27,6 +27,7 @@
     "teleop": {
         "device": "/dev/input/js0",
         "deadzone": 0.15,
-        "deadman_button": 5
+        "deadman_button": 11,
+        "axes": [0, 1, 2, 3]
     }
 }

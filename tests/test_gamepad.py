@@ -5,6 +5,7 @@ import unittest
 
 from driver import car_base
 from driver import gamepad as gp
+from tools import teleop
 from tools.teleop import command_from
 
 CAPS_MEC = car_base.Capabilities(True, True, 0.0, 1.0, 2.0)
@@ -53,6 +54,19 @@ class TestState(unittest.TestCase):
         self.assertTrue(state.pressed(gp.BUTTON_RB))
         self.assertFalse(state.pressed(gp.BUTTON_LB))
 
+    def test_custom_axis_map(self):
+        # 第三方手柄：右摇杆 X 在 2 号轴，不是标准的 3
+        state = gp.GamepadState()
+        state.apply((gp.JS_EVENT_AXIS, 2, 32767))
+        self.assertAlmostEqual(state.sticks((0, 1, 2, 3)).rx, 1.0)
+        self.assertAlmostEqual(state.sticks((0, 1, 3, 4)).rx, 0.0)
+
+    def test_button_beyond_legacy_table(self):
+        # 实测一款手柄的 RB 是 11 号键；老的表只有 0..10，会把事件丢掉
+        state = gp.GamepadState()
+        state.apply((gp.JS_EVENT_BUTTON, 11, 1))
+        self.assertTrue(state.pressed(11))
+
     def test_button_release(self):
         state = gp.GamepadState()
         state.apply((gp.JS_EVENT_BUTTON, gp.BUTTON_RB, 1))
@@ -61,10 +75,10 @@ class TestState(unittest.TestCase):
 
     def test_out_of_range_index_is_ignored(self):
         state = gp.GamepadState()
-        state.apply((gp.JS_EVENT_AXIS, 99, 100))
-        state.apply((gp.JS_EVENT_BUTTON, 99, 1))
-        self.assertFalse(state.pressed(99))
-        self.assertEqual(state.axis(99), 0)
+        state.apply((gp.JS_EVENT_AXIS, 999, 100))
+        state.apply((gp.JS_EVENT_BUTTON, 999, 1))
+        self.assertFalse(state.pressed(999))
+        self.assertEqual(state.axis(999), 0)
 
 
 class TestSticksToTwist(unittest.TestCase):
@@ -92,6 +106,24 @@ class TestSticksToTwist(unittest.TestCase):
         vx, _ = gp.sticks_to_twist(sticks(ly=-0.16), 1.0, 1.0, deadzone=0.15)
         self.assertGreater(vx, 0.0)
         self.assertLess(vx, 0.05)
+
+
+class TestParseAxes(unittest.TestCase):
+    def test_none_gives_default(self):
+        self.assertEqual(teleop.parse_axes(None), gp.DEFAULT_AXES)
+
+    def test_comma_string(self):
+        self.assertEqual(teleop.parse_axes("0,1,2,3"), (0, 1, 2, 3))
+
+    def test_list_from_config(self):
+        self.assertEqual(teleop.parse_axes([0, 1, 2, 3]), (0, 1, 2, 3))
+
+    def test_spaces_are_tolerated(self):
+        self.assertEqual(teleop.parse_axes(" 0, 1, 2 ,3 "), (0, 1, 2, 3))
+
+    def test_bad_input_falls_back(self):
+        for bad in ("0,1,2", "a,b,c,d", "", [0, 1], None):
+            self.assertEqual(teleop.parse_axes(bad), gp.DEFAULT_AXES, repr(bad))
 
 
 class TestCommandFrom(unittest.TestCase):

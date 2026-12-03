@@ -37,10 +37,15 @@ _EVENT = struct.Struct("IhBB")
 #: js 接口的轴取值上限
 AXIS_MAX = 32767.0
 
-#: Xbox 兼容手柄的常用编号（写死在这里，换手柄改这里或改配置）
+#: Xbox 兼容手柄的**默认**编号。第三方手柄经常不一样（实测有一款：
+#: 右摇杆 X = 2、RB = 11 号键、扳机在 15 号轴上），所以这些只是默认值，
+#: 真实映射由 config 的 teleop.axes / --axes 覆盖。
 AXIS_LX, AXIS_LY, AXIS_LT, AXIS_RX, AXIS_RY, AXIS_RT = 0, 1, 2, 3, 4, 5
 BUTTON_A, BUTTON_B, BUTTON_X, BUTTON_Y = 0, 1, 2, 3
 BUTTON_LB, BUTTON_RB = 4, 5
+
+#: 默认轴映射：(LX, LY, RX, RY)。Xbox 标准是 0,1,3,4
+DEFAULT_AXES = (AXIS_LX, AXIS_LY, AXIS_RX, AXIS_RY)
 
 #: 默认死人开关：右肩键
 DEFAULT_DEADMAN = BUTTON_RB
@@ -56,8 +61,10 @@ class GamepadUnavailable(RuntimeError):
 class GamepadState(object):
     """轴与按键的当前状态。线程里写，外面读快照。"""
 
-    AXES = 8
-    BUTTONS = 11
+    #: 轴/按键表的大小。给足余量：第三方手柄的编号可能到 15 以上，
+    #: 表太小会把事件**静默丢弃**（按了等于没按），这是最难查的坑。
+    AXES = 24
+    BUTTONS = 24
 
     def __init__(self):
         self._axes = [0] * self.AXES
@@ -82,13 +89,18 @@ class GamepadState(object):
             return self._buttons[number] != 0
         return False
 
-    def sticks(self):
-        """归一化到 -1.0 … 1.0。"""
+    def sticks(self, axes=DEFAULT_AXES):
+        """归一化到 -1.0 … 1.0。
+
+        ``axes`` 是 ``(LX, LY, RX, RY)`` 的轴号。第三方手柄经常不是 0,1,3,4，
+        传进来的映射由 config / 命令行决定（见 tools/teleop.py --axes）。
+        """
+        lx, ly, rx, ry = axes
         return Sticks(
-            lx=self.axis(AXIS_LX) / AXIS_MAX,
-            ly=self.axis(AXIS_LY) / AXIS_MAX,
-            rx=self.axis(AXIS_RX) / AXIS_MAX,
-            ry=self.axis(AXIS_RY) / AXIS_MAX,
+            lx=self.axis(lx) / AXIS_MAX,
+            ly=self.axis(ly) / AXIS_MAX,
+            rx=self.axis(rx) / AXIS_MAX,
+            ry=self.axis(ry) / AXIS_MAX,
             lt=self.axis(AXIS_LT) / AXIS_MAX,
             rt=self.axis(AXIS_RT) / AXIS_MAX,
         )
@@ -108,10 +120,12 @@ def parse_events(chunk):
 class Gamepad(object):
     """后台线程读事件，对外暴露不可变快照。"""
 
-    def __init__(self, device="/dev/input/js0", log=None, opener=None):
+    def __init__(self, device="/dev/input/js0", log=None, opener=None,
+                 axes=DEFAULT_AXES):
         self.device = device
         self._log = log or logger
         self._opener = opener
+        self._axes = tuple(axes) if axes else DEFAULT_AXES
 
         self._state = GamepadState()
         self._lock = threading.Lock()
@@ -173,7 +187,7 @@ class Gamepad(object):
     def sticks(self):
         """当前摇杆快照。"""
         with self._lock:
-            return self._state.sticks()
+            return self._state.sticks(self._axes)
 
     def pressed(self, button):
         with self._lock:

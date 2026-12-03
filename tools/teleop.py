@@ -65,6 +65,8 @@ def parse_args(argv=None):
     parser.add_argument("--yaw-rate", type=float, default=None, help="满摇杆角速度 rad/s")
     parser.add_argument("--deadman", type=int, default=None,
                         help="死人开关按键号，默认 5（Xbox 的 RB）")
+    parser.add_argument("--axes", default=None, metavar="LX,LY,RX,RY",
+                        help="轴映射，默认 0,1,3,4（Xbox 标准）；第三方手柄常是 0,1,2,3")
     parser.add_argument("--slow-factor", type=float, default=0.5,
                         help="按住 LB 时的速度倍率")
     parser.add_argument("--skip-wait", action="store_true", help="不等待底盘开机屏蔽期")
@@ -80,6 +82,31 @@ def setup_logging(verbose):
 def show(text):
     sys.stdout.write("\r" + text.ljust(110))
     sys.stdout.flush()
+
+
+def parse_axes(value, default=gp.DEFAULT_AXES):
+    """把 "0,1,2,3" 或 [0,1,2,3] 解析成 (LX, LY, RX, RY)。
+
+    第三方手柄的轴号经常和 Xbox 标准不一样，写死在代码里就没法换了。
+    解析失败时退回默认值并告警，不要让程序因为一个参数崩掉。
+    """
+    if value is None:
+        return default
+
+    if isinstance(value, (list, tuple)):
+        parts = list(value)
+    else:
+        parts = [part.strip() for part in str(value).split(",") if part.strip()]
+
+    if len(parts) != 4:
+        logger.warning("轴映射需要 4 个数字（LX,LY,RX,RY），收到 %r，用默认值", value)
+        return default
+
+    try:
+        return tuple(int(part) for part in parts)
+    except (TypeError, ValueError):
+        logger.warning("轴映射里有非整数：%r，用默认值", value)
+        return default
 
 
 def command_from(sticks, deadman_pressed, slow_pressed, max_speed, max_yaw_rate,
@@ -135,6 +162,7 @@ def main(argv=None):
     args.deadman = args.deadman if args.deadman is not None else int(
         teleop.get("deadman_button", gp.DEFAULT_DEADMAN))
     deadzone = float(teleop.get("deadzone", DEFAULT_DEADZONE))
+    axes = parse_axes(args.axes if args.axes is not None else teleop.get("axes"))
 
     try:
         car = car_base.load_car_driver(args.car_mode, motion, logger)
@@ -149,13 +177,16 @@ def main(argv=None):
              caps.min_turn_radius, args.speed, args.yaw_rate))
     print("串口 %s @%d，手柄 %s，死人开关=按键 %d"
           % (args.port, args.baud, args.gamepad, args.deadman))
+    print("轴映射 LX=%d LY=%d RX=%d RY=%d%s"
+          % (axes[0], axes[1], axes[2], axes[3],
+             "" if tuple(axes) == gp.DEFAULT_AXES else "（非 Xbox 标准）"))
 
     link = car_base.ChassisLink(car)
     driver = SerialDriver(args.port, args.baud,
                           watchdog=float(motion.get("watchdog") or 0.3),
                           idle_frame=car.encode_idle(),
                           on_chunk=link.feed, log=logger)
-    pad = gp.Gamepad(args.gamepad, log=logger)
+    pad = gp.Gamepad(args.gamepad, log=logger, axes=axes)
 
     try:
         driver.start()
