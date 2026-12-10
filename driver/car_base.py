@@ -208,7 +208,8 @@ def load_car_driver(mode, config=None, log=None):
     模块必须提供 ``MODE`` 与 ``create(config, log)``。
     """
     if not isinstance(mode, str) or not _PLUGIN_NAME.match(mode):
-        raise CarDriverError("非法的 car_mode：%r（只允许小写字母/数字/下划线）" % (mode,))
+        raise CarDriverError(
+            "非法的 car_mode：%r（必须以小写字母开头，只含小写字母/数字/下划线）" % (mode,))
 
     name = PLUGIN_PACKAGE + "." + mode
     try:
