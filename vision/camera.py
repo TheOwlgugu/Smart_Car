@@ -81,7 +81,10 @@ def open_capture(camera_config, cv2_module=None, log=None):
         raise RuntimeError("相机打不开：source=%r api=%s" % (source, api_name))
 
     setter = getattr(capture, "set", None)
-    if setter is not None:
+    # GStreamer 管线的分辨率/帧率/缓冲由管线里的 caps 决定。打开后再对
+    # CAP_GSTREAMER 调 set 会让 Argus 重新协商（实测 2026-12-20 在 IMX219 上
+    # 触发 "Internal data stream error" 后读不到帧）；因此只在索引相机上设置。
+    if setter is not None and api_name != "gstreamer":
         props = (
             ("width", "CAP_PROP_FRAME_WIDTH"),
             ("height", "CAP_PROP_FRAME_HEIGHT"),

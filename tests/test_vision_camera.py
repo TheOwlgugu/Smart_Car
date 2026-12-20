@@ -131,10 +131,13 @@ class TestOpenCapture(unittest.TestCase):
     def test_gstreamer_pipeline_passed_through(self):
         pipeline = "videotestsrc ! videoconvert ! appsink"
         cv2 = FakeCV2(open_sources={pipeline})
-        cap = open_capture({"source": pipeline, "api": "gstreamer"},
+        cap = open_capture({"source": pipeline, "api": "gstreamer",
+                            "width": 1280, "height": 720, "fps": 30, "buffer_size": 1},
                            cv2_module=cv2, log=_Log())
         self.assertEqual(cap.source, pipeline)
         self.assertEqual(cap.api, cv2.CAP_GSTREAMER)
+        self.assertEqual(cap.props, {},
+                         "GStreamer 管线参数由 caps 决定，打开后不应再 set 触发重新协商")
 
     def test_string_source_without_gstreamer_rejected(self):
         cv2 = FakeCV2(open_sources={"not-an-index"})

@@ -14,6 +14,19 @@ from vision.contract import Box
 logger = logging.getLogger("nano.vision")
 
 
+def _bgr_to_rgb(frame_bgr):
+    """cv2 给 BGR；YOLOv5 v6.0 的 AutoShape numpy 输入按 RGB 解释，喂前要翻通道。"""
+    shape = getattr(frame_bgr, "shape", None)
+    ndim = getattr(frame_bgr, "ndim", None)
+    if ndim is None and shape is not None:
+        ndim = len(shape)
+    if ndim == 3 and shape is not None and len(shape) == 3 and shape[2] >= 3:
+        rgb = frame_bgr[..., ::-1]
+        copy = getattr(rgb, "copy", None)
+        return copy() if copy is not None else rgb
+    return frame_bgr
+
+
 def resolve_path(value, project_root):
     """配置路径：支持 ~；相对路径相对工程根（不是当前 shell 的 cwd）。"""
     if value is None or str(value).strip() == "":
@@ -134,7 +147,7 @@ class YoloV5Backend(object):
 
     def infer(self, frame_bgr):
         """BGR 帧 → [Box,...]（已按 min_confidence 过滤；NMS 由模型内部做）。"""
-        results = self._model(frame_bgr, size=self._img_size)
+        results = self._model(_bgr_to_rgb(frame_bgr), size=self._img_size)
         xyxy = results.xyxy[0]
         if hasattr(xyxy, "detach"):
             xyxy = xyxy.detach().cpu()

@@ -299,6 +299,27 @@ class _FakeYoloModel(object):
         ], self.names)
 
 
+class _FakeRGBView(object):
+    def __init__(self, data):
+        self.data = data
+
+    def copy(self):
+        return self
+
+
+class _FakeBGRFrame(object):
+    ndim = 3
+    shape = (4, 5, 3)
+
+    def __init__(self):
+        self.key = None
+        self.view = _FakeRGBView(("R", "G", "B"))
+
+    def __getitem__(self, key):
+        self.key = key
+        return self.view
+
+
 class TestYoloV5Backend(unittest.TestCase):
     def make_files(self):
         root = tempfile.mkdtemp()
@@ -344,6 +365,11 @@ class TestYoloV5Backend(unittest.TestCase):
                 Box(10.0, 20.0, 30.0, 40.0, 0.9, 0, "cone"),
                 Box(1.0, 2.0, 3.0, 4.0, 0.7, 1, "person"),
             ])
+            bgr = _FakeBGRFrame()
+            backend.infer(bgr)
+            self.assertEqual(bgr.key, (Ellipsis, slice(None, None, -1)),
+                             "BGR 相机帧必须翻成 RGB 再喂 AutoShape")
+            self.assertIs(model.calls[-1][0], bgr.view)
         finally:
             shutil.rmtree(root)
 
