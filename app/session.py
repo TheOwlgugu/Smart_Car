@@ -39,6 +39,7 @@ class Session(object):
         self._frames_in = 0
         self._frames_out = 0
         self._pushes = 0
+        self._local_clear_generation = 0
 
     # ---------------- 只读 ----------------
 
@@ -53,6 +54,16 @@ class Session(object):
     @property
     def round_state(self):
         return self._round
+
+    @property
+    def local_clear_generation(self):
+        """本地障碍集合被清空的次数（Start/End；给视觉去重判断新一轮用）。
+
+        注意 `Start` 从 Paused / Running 回来时 `round_index` 不变（RoundState 的
+        既有语义），但 `_grid.clear_round()` 仍会清本地障碍，所以视觉不能只看
+        round_index；这个只读计数专门让上层识别“集合真的被清过”。
+        """
+        return self._local_clear_generation
 
     @property
     def stats(self):
@@ -215,11 +226,13 @@ class Session(object):
 
         if command == "Start":
             self._grid.clear_round()
+            self._local_clear_generation += 1
             self._claim.reset_for_round(now)
             if had_local:
                 self._persist_tmap()
         elif command == "End":
             self._grid.clear_round()
+            self._local_clear_generation += 1
             self._claim.on_end(now)
             if had_local:
                 self._persist_tmap()

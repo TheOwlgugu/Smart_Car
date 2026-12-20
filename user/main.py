@@ -5,11 +5,12 @@
     python3 -m user.main --uri ws://127.0.0.1:8082 --car-id car01
     python3 -m user.main --inject 5,5          # Start 之后 2 秒假装发现一个障碍（冒烟用）
     python3 -m user.main --bench-speed 0.15    # 台架定速直行（S3a；默认 0 = 不动）
+    # vision.enabled=true 时另起 YOLO 视觉子进程（M3b，配置见 yolo-vision.md §7）
 
 S3a（2026-12-11）：串口线程接进主循环。速度源暂时是 `user/bench_drive.py`，
 S3b 会换成 `app/motion.Motion`，本文件的装配结构不变。
 
-停车语义（Nanodocs 的 Nano/motion-v1.md §6，C1–C4 已拍板）：
+停车语义（Nanodocs 的 Nano/car-motion.md §6，C1–C4 已拍板）：
 
     每 tick 下发当前帧  → serial.set_frame()（看门狗只认"最近 0.3 秒收到帧"，所以每拍都发）
     P / End           → **先**置停车帧，**再**进 Session（C3）
@@ -194,7 +195,7 @@ class DriveOutput(object):
 # ---------------- 事件循环 ----------------
 
 
-async def tick_loop(session, client, injects, drive, log):
+async def tick_loop(session, client, injects, drive, log, vision=None):
     started_at = None
     injected = not injects
 
@@ -205,6 +206,17 @@ async def tick_loop(session, client, injects, drive, log):
             await client.send(frame)
 
         drive.tick(now, may_drive(session))
+
+        # M3b：视觉只经 Session.add_obstacle() 注入；返回值仍由网络层发。
+        if vision is not None:
+            try:
+                cells = vision.tick(session, now)
+            except Exception as exc:      # 视觉故障不许掐断主循环/停车
+                log.exception("视觉桥接异常（本拍跳过，主循环继续）：%s", exc)
+                cells = []
+            for x, y in cells:
+                for frame in session.add_obstacle(x, y, now):
+                    await client.send(frame)
 
         # 冒烟用：Start 之后 2 秒注入障碍，触发 req → ack → push 全流程
         if not injected and session.round_state.running:
@@ -227,19 +239,20 @@ async def tick_loop(session, client, injects, drive, log):
         await asyncio.sleep(TICK_INTERVAL)
 
 
-async def status_loop(session, client, drive, log):
+async def status_loop(session, client, drive, log, vision=None):
     while True:
         await asyncio.sleep(STATUS_EVERY)
         stats = session.stats
-        log.info("状态 %s | 收 %d 发 %d push %d | 重连 %d | %s",
+        vision_text = "" if vision is None else " | 视觉 %s" % vision.snapshot()
+        log.info("状态 %s | 收 %d 发 %d push %d | 重连 %d | %s%s",
                  session.snapshot(), stats["in"], stats["out"], stats["push"],
-                 client.connects, drive.snapshot())
+                 client.connects, drive.snapshot(), vision_text)
 
 
-async def run(session, client, injects, drive, log):
+async def run(session, client, injects, drive, log, vision=None):
     background = [
-        asyncio.ensure_future(tick_loop(session, client, injects, drive, log)),
-        asyncio.ensure_future(status_loop(session, client, drive, log)),
+        asyncio.ensure_future(tick_loop(session, client, injects, drive, log, vision)),
+        asyncio.ensure_future(status_loop(session, client, drive, log, vision)),
     ]
     try:
         await client.run()
@@ -317,11 +330,27 @@ def build_serial(car, motion, log, factory=None):
     return serial, link
 
 
+def build_vision(config, motion, log, factory=None):
+    """vision.enabled=true 才装配；关时返回 None，不导入 torch/cv2、不起进程。"""
+    vision_config = config.get("vision") or {}
+    if not isinstance(vision_config, dict):
+        raise ValueError("vision 配置必须是对象")
+    if not vision_config.get("enabled", False):
+        return None
+    if factory is None:
+        from vision.bridge import VisionBridge
+        factory = VisionBridge
+    cell_size = motion.get("cell_size")
+    if cell_size is None:
+        cell_size = 1.0
+    return factory(vision_config, project_root(), cell_size=cell_size, log=log)
+
+
 def main(argv=None, config=None, client_factory=None, serial_factory=None,
-         storage=None):
+         storage=None, vision_factory=None):
     """装配并跑起来。
 
-    `config` / `client_factory` / `serial_factory` / `storage` 只给单测注入用：
+    `config` / `client_factory` / `serial_factory` / `storage` / `vision_factory` 只给单测注入用：
     PC 上没装 websockets 时，`NetworkClient` 仍然只在真正跑的时候才 import。
     """
     args = parse_args(argv)
@@ -403,18 +432,41 @@ def main(argv=None, config=None, client_factory=None, serial_factory=None,
         on_disconnect=lambda: _on_disconnect(session, drive, log),
     )
 
-    loop = new_event_loop()
+    vision = None
     try:
-        loop.run_until_complete(run(session, client, injects, drive, log))
+        vision = build_vision(config, motion, log, vision_factory)
+    except Exception as exc:
+        log.error("视觉装配失败，已关闭视觉（网络/运动照常）：%s", exc)
+    if vision is not None:
+        try:
+            vision.start()
+        except Exception as exc:
+            log.error("视觉子进程启动失败，已关闭视觉（网络/运动照常）：%s", exc)
+            try:
+                vision.stop()
+            except Exception:
+                pass
+            vision = None
+
+    loop = None
+    try:
+        loop = new_event_loop()
+        loop.run_until_complete(run(session, client, injects, drive, log, vision))
     except KeyboardInterrupt:
         print("\n[主干] 收到 Ctrl+C，先停车再退出")
         client.stop()
     finally:
         drive.shutdown()
-        try:
-            loop.close()
-        except Exception:
-            pass
+        if vision is not None:
+            try:
+                vision.stop()
+            except Exception as exc:
+                log.warning("停止视觉失败：%s", exc)
+        if loop is not None:
+            try:
+                loop.close()
+            except Exception:
+                pass
 
     if drive.fatal is not None:
         return EXIT_SERIAL_FATAL

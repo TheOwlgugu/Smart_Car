@@ -1,5 +1,5 @@
 {
-    "current_target": "lab_pc",
+    "current_target": "laptop",
     "car_id": "car01",
     "servers": {
         "home_pc": {
@@ -29,5 +29,37 @@
         "deadzone": 0.15,
         "deadman_button": 11,
         "axes": [0, 1, 2, 3]
+    },
+    "vision": {
+        "enabled": false,
+        "backend": "yolov5",
+        "repo_dir": "~/yolov5",
+        "weights": "~/yolov5/best.pt",
+        "device": "cuda:0",
+        "img_size": 640,
+        "iou": 0.45,
+        "max_det": 100,
+        "obstacle_classes": [],
+        "min_confidence": 0.5,
+        "calibration": "vision/calibration.json",
+        "camera": {
+            "source": 0,
+            "api": "any",
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "buffer_size": 1
+        },
+        "queue_size": 32,
+        "max_result_age_s": 1.0,
+        "max_distance_m": 3.0,
+        "min_forward_m": 0.05,
+        "max_reports_per_second": 2.0,
+        "max_pending": 8,
+        "pose": {
+            "x": 0.5,
+            "y": 0.5,
+            "yaw": 0.0
+        }
     }
 }
