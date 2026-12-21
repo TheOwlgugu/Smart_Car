@@ -7,16 +7,16 @@
 - 收到什么由调用方解析（见 ``driver/car_base.py`` 的 ``ChassisLink``）；
 - 唯一的"自主行为"是**看门狗**：超过 ``watchdog`` 秒没有新帧，就改发 ``idle_frame``。
 
-为什么必须要有看门狗：STM32 固件**没有指令超时**（docs/motion-v1.md §7），
+为什么必须要有看门狗：STM32 固件**没有指令超时**（Nanodocs/Nano/car-motion.md §6），
 上位机断线或卡死时，底盘会保持最后一帧的速度一直跑。软件侧唯一能做的就是
-持续发车、并在没人喂帧时主动发停车帧。
+持续发帧、并在没人喂帧时主动发停车帧。
 
 线程模型：独立线程（不是 asyncio 的 run_in_executor）。理由见
-docs/motion-v1.md §7 —— 20 Hz 发送对调度抖动敏感，看门狗也不能依赖事件循环
+Nanodocs/Nano/car-motion.md §6 —— 20 Hz 发送对调度抖动敏感，看门狗也不能依赖事件循环
 还活着。
 
 已知边界：进程被 SIGKILL、或者 USB-TTL 被拔掉时，本层无法把停车帧送到车上，
-车会保持最后速度。**物理兜底只有 EN 拨码开关**，这条写进了 §11。
+车会保持最后速度。**物理兜底只有 EN 拨码开关**，详见 Nanodocs/Nano/car-motion.md §10。
 """
 import logging
 import threading
@@ -48,7 +48,12 @@ class SerialUnavailable(RuntimeError):
 
 
 class SerialDriver(object):
-    """一车一连。线程内完成收发，外部只读写共享变量。"""
+    """一个实例持有一个端口。start 创建收发线程，stop 等待线程退出并关闭端口。
+
+    控制循环通过 set_frame / set_idle 更新下一帧，串口线程按自身时钟发送。
+    watchdog 按最后一次更新的时间判断控制是否失联。fatal 记录线程异常，
+    由运行层轮询；此时请求停车不等于底盘一定收到停车帧。
+    """
 
     def __init__(self, port, baudrate=DEFAULT_BAUDRATE, rate_hz=DEFAULT_RATE_HZ,
                  watchdog=DEFAULT_WATCHDOG, idle_frame=b"", on_chunk=None,

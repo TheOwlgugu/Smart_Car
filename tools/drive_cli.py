@@ -9,7 +9,7 @@
     python3 -m tools.drive_cli --cells 3 --speed 0.2
     python3 -m tools.drive_cli --arc 0.5 90 --speed 0.2
 
-设计约定（docs/motion-v1.md §9）：
+设计约定（Nanodocs/Nano/car-motion.md §9）：
 
 - 所有模式都在结束时发停车帧，Ctrl+C 也发；
 - 底盘开机屏蔽期内发指令没用，默认等到过了再发（``--skip-wait`` 可跳过）；
@@ -23,13 +23,12 @@
 3. 日志里的"实测/指令速度比"告诉你底盘偏快还是偏慢。
 """
 import argparse
-import json
 import logging
 import math
-import os
 import sys
 import time
 
+from tools.chassis_common import load_motion_config, wait_boot
 from driver import car_base
 from driver.serial_driver import SerialDriver, SerialUnavailable
 
@@ -57,22 +56,6 @@ logger = logging.getLogger("drive")
 
 
 # ---------------- 配置 ----------------
-
-def project_root():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def load_motion_config():
-    """读 user/config.json 的 motion 段；缺文件或缺字段都退回默认值。"""
-    path = os.path.join(project_root(), "user", "config.json")
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (IOError, OSError, ValueError):
-        return {}
-    section = data.get("motion")
-    return section if isinstance(section, dict) else {}
-
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
@@ -150,22 +133,6 @@ class Odometer(object):
 
 
 # ---------------- 显示 ----------------
-
-def wait_boot(seconds):
-    if seconds <= 0:
-        return
-    print("底盘开机 %.0f 秒内会丢弃串口数据，等待中……（Ctrl+C 可退出）" % seconds)
-    deadline = time.monotonic() + seconds
-    while True:
-        remain = deadline - time.monotonic()
-        if remain <= 0:
-            break
-        sys.stdout.write("\r  还有 %4.1f 秒" % remain)
-        sys.stdout.flush()
-        time.sleep(min(1.0, remain))
-    sys.stdout.write("\r" + " " * 24 + "\r")
-    print("可以开始发指令了")
-
 
 def describe(telemetry, odometer, elapsed):
     if telemetry is None:

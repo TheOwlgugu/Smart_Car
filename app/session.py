@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """会话：把帧、状态机、地图和落盘串起来。
 
-对外只有一个契约：**每个方法返回"要发出去的帧"列表**，由 user/main.py 负责发送。
+收帧与周期接口返回待发帧列表，分别由 NetworkClient 和 runtime.scheduler 发送。
 这样会话层完全不知道自己跑在 WebSocket 上，能被单测直接驱动。
 
-对应关系（见 docs/nano-architecture.md）：
+对应关系（见 Nanodocs/Nano/nano-architecture.md）：
     帧编解码   → driver/protocol
     回合状态   → app/round_state
     申领协商   → app/claim
@@ -26,6 +26,12 @@ AWAIT_META_GRACE = 2.0
 
 
 class Session(object):
+    """每次程序启动创建一次，网络重连时沿用同一实例。
+
+    grid 保存地形与点，round_state 决定当前数据能否使用，claim 跟踪申领。
+    now 一律由事件循环传入，单位为单调时钟秒。存储回调失败只记录日志，
+    内存状态仍然生效。底盘的停车顺序由 runtime.commands 保证。
+    """
     def __init__(self, car_id, storage=None, grid=None, claim=None,
                  round_state=None, log=None):
         self.car_id = car_id
@@ -137,7 +143,11 @@ class Session(object):
         return self._out([protocol.encode_req(self._claim.x, n)])
 
     def add_obstacle(self, x, y, now):
-        """视觉 / 调试的注入口：本车发现一个障碍。"""
+        """接收格子坐标，更新本地图并落盘，不在这里直接发 req。
+
+        同一拍可以有多个来源。下一次 tick 统一判断是否需要申请版本，
+        收到 ack 后才发送 push，最终以服务器广播的 meta 确认。
+        """
         if not self._grid.ready:
             self._log.warning("还没有地图，忽略障碍 (%d,%d)", x, y)
             return []
@@ -179,7 +189,7 @@ class Session(object):
         major, minor = protocol.parse_version(version)
         version_changed = self._claim.on_meta(major, now)
 
-        added, start_changed, goal_changed = self._grid.apply_points(version, points)
+        added, _, _ = self._grid.apply_points(version, points)
         self._round.mark_meta_ready()
         self._await_meta_until = 0.0
 
@@ -221,6 +231,8 @@ class Session(object):
         return []
 
     def _on_command(self, command, now):
+        # 回合状态幂等不代表本地数据保持不变。重复 Start 也要清本地集合，
+        # 视觉去重使用 local_clear_generation 识别这种情况。
         changed = self._round.on_command(command)
         had_local = bool(self._grid.local_obstacles)
 

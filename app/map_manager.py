@@ -3,7 +3,7 @@
 
 职责：
     - 把 map 帧的掩码解码成可查询的栅格
-    - 维护"服务器点 ∪ 本地点"的并集语义（见 docs/nano-architecture.md §3）
+    - 维护"服务器点 ∪ 本地点"的并集语义（见 Nanodocs/Nano/nano-architecture.md §3）
     - 导出三种视图：可读地形（Map.json）、合成图（Tmap.json）、push 载荷
 
 **纯内存**：不读文件、不碰网络、不看时钟。落盘由 driver/storage.py 负责。
@@ -32,7 +32,12 @@ _DIGEST_LEN = 8
 
 
 class MapGrid(object):
-    """一张地图 + 它的点集合。"""
+    """保存原始地形和两套障碍集合，坐标用 (x, y)，索引为 y * width + x。
+
+    server 随 meta 整体替换，local 保留本轮发现的点。通行查询看并集，
+    是否需要上报看 local 与 server 的差集。规划应调用 passable，
+    单独看道路位 is_road 会漏掉叠加的障碍。
+    """
 
     def __init__(self):
         self._width = 0
@@ -41,7 +46,7 @@ class MapGrid(object):
         self._digest = ""
 
         self._server = set()      # 服务器广播的障碍 (x, y)
-        self._local = set()       # 本车自己发现、尚未被服务器确认的障碍
+        self._local = set()       # 本轮本车发现的障碍，含已确认的点
         self._version = "1.0"
         self._start = None        # (x, y) 或 None（未设置）
         self._goal = None
@@ -91,7 +96,7 @@ class MapGrid(object):
     @property
     def dirty(self):
         """有未同步的障碍，值得去申领。"""
-        return bool(self._local - self._server)
+        return not self._local.issubset(self._server)  # 每拍查询，避免创建临时差集
 
     def map_id(self):
         """地形指纹，形如 "12x12-3f9a2c1b"。没装载地形时返回 ""。"""

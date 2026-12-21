@@ -1,9 +1,20 @@
 # -*- coding: utf-8 -*-
-"""读 config.json：目标服务器地址 + 车辆身份。"""
+"""启动环境：定位工程、读取用户配置、选择服务器、配置日志。"""
 import json
+import logging
 import os
+import sys
 
 CONFIG_NAME = "config.json"
+
+
+LOG_FORMAT = "%(asctime)s %(levelname)-5s %(name)-12s %(message)s"
+LOG_DATE = "%H:%M:%S"
+
+
+def project_root():
+    """smart_car 根目录（本文件的上一级的上一级）。"""
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def config_path():
@@ -11,6 +22,7 @@ def config_path():
 
 
 def load_config():
+    """主程序要求配置存在且可解码，路径相对本模块，与启动目录无关。"""
     path = config_path()
     if not os.path.exists(path):
         raise FileNotFoundError("找不到配置文件: %s" % path)
@@ -27,10 +39,23 @@ def get_ws_uri(config=None):
     target_name = config.get("current_target")
     servers = config.get("servers", {})
 
-    if target_name not in servers:
+    if not isinstance(servers, dict) or target_name not in servers:
         raise ValueError("配置错误: 找不到名为 '%s' 的服务器" % target_name)
 
     target = servers[target_name]
     uri = "ws://%s:%s" % (target["ip"], target["port"])
     print("[初始化] 加载目标: %s -> %s" % (target_name, uri))
     return uri
+
+
+def setup_logging(verbose):
+    """默认只输出业务日志，--verbose 同时打开网络收发明细。"""
+    logging.basicConfig(
+        level=logging.DEBUG if verbose else logging.INFO,
+        format=LOG_FORMAT,
+        datefmt=LOG_DATE,
+        stream=sys.stdout,
+    )
+    # websockets 自己的日志比较吵，只在 debug 时要
+    logging.getLogger("websockets").setLevel(
+        logging.DEBUG if verbose else logging.WARNING)

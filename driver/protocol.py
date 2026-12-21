@@ -2,7 +2,7 @@
 """WebSocket 帧的编解码与分流。
 
 纯函数模块：不 import websockets、不碰文件、不碰时钟，因此可以在任何
-Python 3.6+ 上直接单测。协议定义见 docs/protocol-v1.md。
+Python 3.6+ 上直接单测。协议定义见 Nanodocs/protocol.md。
 
 帧的分类规则（protocol §1）：只看第一个字符。
     '{'  → JSON 数据帧，按 cmd 路由

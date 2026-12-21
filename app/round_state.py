@@ -4,7 +4,7 @@
 对应 Unity 的 ActiveState（Idle / Running / Paused 那三个会话层状态），
 但**只管"这一轮在不在跑"**，不碰数据、不碰网络。
 
-三个命令都是幂等的：丢帧或重复发送不会让状态翻反（protocol §3）。
+Start、P、R、End 对回合状态的重复操作幂等。Session 另行管理本轮障碍。
 """
 
 STATE_IDLE = "idle"
@@ -13,6 +13,11 @@ STATE_PAUSED = "paused"
 
 
 class RoundState(object):
+    """独立记录回合状态和当前连接的数据完整性。
+
+    running 仅说明收到运行指令。断线时保留回合并重置快照，补齐 map 和
+    meta 之后才可以申领。是否可以实际输出速度还要检查速度源自己的许可。
+    """
     def __init__(self):
         self._state = STATE_IDLE
         self._map_ready = False

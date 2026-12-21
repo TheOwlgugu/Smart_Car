@@ -14,6 +14,10 @@ import unittest
 
 from app.session import Session
 from asset import wheeltec_r550 as car
+from driver.serial_driver import SerialUnavailable
+from debug.bench_drive import BenchDrive
+from runtime.drive_output import DriveOutput, may_drive
+from runtime.commands import make_on_frame
 from user import main as app
 
 MAP_FRAME = '{"cmd":"map","Width":3,"Height":3,"Cells":[19,27,25,23,31,29,22,30,28]}'
@@ -113,7 +117,7 @@ class FakeSerialUnavailable(FakeSerial):
     instances = []
 
     def start(self):
-        raise app.SerialUnavailable("设备不存在（测试）")
+        raise SerialUnavailable("设备不存在（测试）")
 
 
 class FakeClient(object):
@@ -227,11 +231,11 @@ class TestCommandGlue(unittest.TestCase):
     def setUp(self):
         self.serial = FakeSerial("/dev/fake", 115200,
                                  idle_frame=car.encode_zero())
-        self.bench = app.BenchDrive(0.15, max_speed=0.5)
-        self.drive = app.DriveOutput(car.create(), self.serial, self.bench,
+        self.bench = BenchDrive(0.15, max_speed=0.5)
+        self.drive = DriveOutput(car.create(), self.serial, self.bench,
                                      log=_SilentLog())
         self.session = Session("car01")
-        self.on_frame = app.make_on_frame(self.session, self.drive, _SilentLog())
+        self.on_frame = make_on_frame(self.session, self.drive, _SilentLog())
         self.on_frame(MAP_FRAME)
         self.on_frame(META_FRAME)
 
@@ -241,11 +245,11 @@ class TestCommandGlue(unittest.TestCase):
     def test_start_arms_speed_source(self):
         self.feed("Start")
         self.assertTrue(self.bench.armed)
-        self.assertTrue(app.may_drive(self.session))
+        self.assertTrue(may_drive(self.session))
 
     def test_tick_after_start_writes_velocity(self):
         self.feed("Start")
-        self.drive.tick(0.0, app.may_drive(self.session))
+        self.drive.tick(0.0, may_drive(self.session))
         self.assertEqual(decode_tx(self.serial.frames[-1]), (0.15, 0.0, 0.0))
 
     def test_pause_sends_zero_before_session(self):
@@ -254,7 +258,7 @@ class TestCommandGlue(unittest.TestCase):
         self.feed("P")
         self.assertEqual(self.serial.frames[-1], ZERO, "P 必须立刻发 0")
         self.assertFalse(self.bench.armed)
-        self.drive.tick(1.0, app.may_drive(self.session))
+        self.drive.tick(1.0, may_drive(self.session))
         self.assertEqual(self.serial.frames[-1], ZERO, "暂停后不许再出速度")
 
     def test_resume_drives_again(self):
@@ -262,7 +266,7 @@ class TestCommandGlue(unittest.TestCase):
         self.feed("P")
         self.feed("R")
         self.assertTrue(self.bench.armed)
-        self.drive.tick(2.0, app.may_drive(self.session))
+        self.drive.tick(2.0, may_drive(self.session))
         self.assertEqual(decode_tx(self.serial.frames[-1]), (0.15, 0.0, 0.0))
 
     def test_end_sends_zero_then_disarms(self):
@@ -271,19 +275,19 @@ class TestCommandGlue(unittest.TestCase):
         self.feed("End")
         self.assertEqual(self.serial.frames[-1], ZERO, "End 必须立刻发 0")
         self.assertFalse(self.bench.armed)
-        self.assertFalse(app.may_drive(self.session))
-        self.drive.tick(1.0, app.may_drive(self.session))
+        self.assertFalse(may_drive(self.session))
+        self.drive.tick(1.0, may_drive(self.session))
         self.assertEqual(self.serial.frames[-1], ZERO)
 
     def test_start_without_map_is_degraded(self):
         session = Session("car01")
-        drive = app.DriveOutput(car.create(), self.serial, self.bench,
+        drive = DriveOutput(car.create(), self.serial, self.bench,
                                 log=_SilentLog())
-        on_frame = app.make_on_frame(session, drive, _SilentLog())
+        on_frame = make_on_frame(session, drive, _SilentLog())
         on_frame("Start")
         self.assertTrue(self.bench.armed, "Start 仍然要 arm")
-        self.assertFalse(app.may_drive(session), "没有 map/meta 时不许动")
-        drive.tick(0.0, app.may_drive(session))
+        self.assertFalse(may_drive(session), "没有 map/meta 时不许动")
+        drive.tick(0.0, may_drive(session))
         self.assertEqual(self.serial.frames[-1], ZERO)
 
     def test_junk_frame_does_not_touch_drive(self):
@@ -295,15 +299,15 @@ class TestCommandGlue(unittest.TestCase):
         self.assertEqual(len(self.serial.frames), before, "坏帧不该下发任何东西")
 
     def test_bench_disabled_never_moves(self):
-        bench = app.BenchDrive(0.0)
-        drive = app.DriveOutput(car.create(), self.serial, bench,
+        bench = BenchDrive(0.0)
+        drive = DriveOutput(car.create(), self.serial, bench,
                                 log=_SilentLog())
         session = Session("car01")
-        on_frame = app.make_on_frame(session, drive, _SilentLog())
+        on_frame = make_on_frame(session, drive, _SilentLog())
         on_frame(MAP_FRAME)
         on_frame(META_FRAME)
         on_frame("Start")
-        drive.tick(0.0, app.may_drive(session))
+        drive.tick(0.0, may_drive(session))
         self.assertEqual(self.serial.commanded(), [], "没开 --bench-speed 就不该有速度")
 
 
@@ -326,11 +330,11 @@ class TestEndOrder(unittest.TestCase):
 
     def test_idle_frame_is_written_before_session_sees_end(self):
         serial = FakeSerial("/dev/fake", 115200, idle_frame=car.encode_zero())
-        bench = app.BenchDrive(0.15)
-        drive = app.DriveOutput(car.create(), serial, bench, log=_SilentLog())
+        bench = BenchDrive(0.15)
+        drive = DriveOutput(car.create(), serial, bench, log=_SilentLog())
         spy = OrderSpy()
         spy.bind(serial)
-        on_frame = app.make_on_frame(spy, drive, _SilentLog())
+        on_frame = make_on_frame(spy, drive, _SilentLog())
 
         on_frame("End")
 

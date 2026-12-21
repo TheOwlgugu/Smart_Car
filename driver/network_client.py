@@ -12,7 +12,7 @@
     不用 `.open`（websockets 14 已移除），也不用 `.state`（老版本没有）。
     连接状态由本模块自己维护。
 
-把异常处理写宽带是刻意的：旧代码只捕三类异常，`InvalidHandshake` /
+连接阶段有意捕获多种异常：旧代码只捕三类异常，`InvalidHandshake` /
 `TimeoutError` 会直接打死重连循环（nano-handoff §2 问题 2）。
 """
 import asyncio
@@ -28,6 +28,11 @@ _RECONNECT_HINTS = "连接失败"
 
 
 class NetworkClient(object):
+    """单个客户端可以跨多次连接，connects 记录成功建立的连接总数。
+
+    run 持有连接上下文。外部通过 send 主动发送，连接内的回调返回待发送帧。
+    回调均在事件循环线程中执行，不能在其中等待硬件或执行耗时推理。
+    """
     def __init__(self, uri, on_connect=None, on_frame=None, on_disconnect=None,
                  ping_interval=20, ping_timeout=20,
                  min_backoff=1.0, max_backoff=5.0, log=None, rng=None):
@@ -60,6 +65,7 @@ class NetworkClient(object):
     # ---------------- 生命周期 ----------------
 
     def stop(self):
+        """禁止下一轮重连。正在等待的收发由 runtime.controller 取消。"""
         self._running = False
 
     async def run(self):
@@ -101,6 +107,12 @@ class NetworkClient(object):
                     frames = self._on_frame(message) if self._on_frame else []
                     for frame in frames:
                         await self._send_now(frame)
+            except asyncio.CancelledError:
+                if self._running:
+                    raise
+                # 主动 stop 后正常离开连接上下文。直接把取消异常交给
+                # websockets 会让对端把本机主动关闭记录为内部错误 1011。
+                return
             finally:
                 self._ws = None
                 self.log.warning("连接断开")
@@ -116,6 +128,9 @@ class NetworkClient(object):
         try:
             await self._send_now(frame)
             return True
+        except asyncio.CancelledError:
+            # Python 3.6 的取消异常属于 Exception，必须让它穿过重试边界。
+            raise
         except Exception as exc:                # noqa: BLE001
             self.log.warning("发送失败: %s", exc)
             return False

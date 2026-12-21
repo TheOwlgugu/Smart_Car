@@ -14,12 +14,11 @@
 两者都走同一套车驱动插件（asset/*.py），所以换车只改配置。
 """
 import argparse
-import json
 import logging
-import os
 import sys
 import time
 
+from tools.chassis_common import load_tool_config, wait_boot
 from driver import car_base
 from driver import gamepad as gp
 from driver.serial_driver import SerialDriver, SerialUnavailable
@@ -40,19 +39,6 @@ DEFAULT_YAW_RATE = 0.6
 DEFAULT_DEADZONE = 0.15
 
 logger = logging.getLogger("teleop")
-
-
-def project_root():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def load_config():
-    path = os.path.join(project_root(), "user", "config.json")
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
-    except (IOError, OSError, ValueError):
-        return {}
 
 
 def parse_args(argv=None):
@@ -127,27 +113,11 @@ def command_from(sticks, deadman_pressed, slow_pressed, max_speed, max_yaw_rate,
     return vx, vy, wz
 
 
-def wait_boot(seconds):
-    if seconds <= 0:
-        return
-    print("底盘开机 %.0f 秒内会丢弃串口数据，等待中……（Ctrl+C 可退出）" % seconds)
-    deadline = time.monotonic() + seconds
-    while True:
-        remain = deadline - time.monotonic()
-        if remain <= 0:
-            break
-        sys.stdout.write("\r  还有 %4.1f 秒" % remain)
-        sys.stdout.flush()
-        time.sleep(min(1.0, remain))
-    sys.stdout.write("\r" + " " * 24 + "\r")
-    print("可以开始摇杆了")
-
-
 def main(argv=None):
     args = parse_args(argv)
     setup_logging(args.verbose)
 
-    config = load_config()
+    config = load_tool_config()
     motion = config.get("motion") or {}
     teleop = config.get("teleop") or {}
 
@@ -207,7 +177,7 @@ def main(argv=None):
 
     try:
         if not args.skip_wait:
-            wait_boot(getattr(car, "boot_ignore_seconds", 0.0))
+            wait_boot(getattr(car, "boot_ignore_seconds", 0.0), "可以开始摇杆了")
 
         while True:
             if driver.fatal:

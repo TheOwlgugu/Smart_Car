@@ -20,13 +20,12 @@
 车必须**架起来**（后轮会转）。
 """
 import argparse
-import json
 import logging
 import math
-import os
 import sys
 import time
 
+from tools.chassis_common import load_motion_config
 from driver import car_base
 from driver.serial_driver import SerialDriver, SerialUnavailable
 
@@ -78,21 +77,6 @@ def servo_pwm(vx, wz):
 
 
 # ---------------- 配置 / 参数 ----------------
-
-def project_root():
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def load_motion_config():
-    path = os.path.join(project_root(), "user", "config.json")
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (IOError, OSError, ValueError):
-        return {}
-    section = data.get("motion")
-    return section if isinstance(section, dict) else {}
-
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="舵机 / 前轮测试（车要架起来）")

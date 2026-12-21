@@ -5,7 +5,7 @@
 req、该用哪个 n、收到 ack/no 之后怎么走"，不发消息也不认识 websockets ——
 需要发的号由调用方拿去组装成帧（见 driver/protocol.encode_req）。
 
-设计要点（见 docs/nano-architecture.md §5）：
+设计要点（见 Nanodocs/Nano/nano-architecture.md §5）：
 
 1. 时钟由外部传入（`now`，秒），不使用 time.time()，所以测试里时间完全可控；
 2. `no.n = 服务器本批已分配的最大号`，所以下一个有效号恒为 `srv_n + 1`；

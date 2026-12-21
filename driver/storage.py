@@ -3,7 +3,7 @@
 
 只负责"原子写 + 可读格式"，不含任何业务判断。
 
-三条约定（见 docs/nano-architecture.md §3.5）：
+三条约定（见 Nanodocs/Nano/nano-architecture.md §3.5）：
     1. **磁盘是记录，内存是真相** —— 运行时从不读这些文件；
     2. `M.json` 保持 `_M` 原文格式，不加字段；
     3. `Tmap.json` 与 `Map.json` 同格式，最后写、带 MapId，是"落盘完成"的提交标记。
@@ -27,6 +27,11 @@ WIRE_FILE = "Map.wire.json"
 
 
 class Storage(object):
+    """接收 Session 的写入通知。root 是工程根目录，所有路径从这里派生。
+
+    启动阶段先 ensure，再 cleanup。运行期间由 on_map、on_meta、on_tmap
+    写对应快照。读取业务数据请访问 Session.grid，避免读到不同批次的文件。
+    """
     def __init__(self, root, log=None):
         self.root = os.path.abspath(root)
         self.log = log or logger

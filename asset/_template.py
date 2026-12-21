@@ -4,7 +4,7 @@
 不要直接 import 这个文件：它以 `_` 开头，`load_car_driver()` 的模块名白名单
 （`^[a-z][a-z0-9_]*$`）会拒绝它，所以永远不会被误加载。
 
-契约全文见 `Nanodocs/Nano/car-plugin-v1.md`；一个能跑的完整样例是
+契约全文见 `Nanodocs/Nano/car-plugin.md`；一个能跑的完整样例是
 `asset/wheeltec_r550.py` + `tests/test_wheeltec_r550.py`。
 
 复制步骤::

@@ -2,7 +2,7 @@
 """WHEELTEC R550_C30D（STM32F4 + 霍尔编码器，**阿克曼后驱**）。
 
 帧格式从固件源码核出（HARDWARE/usartx.c 的 USART3_IRQHandler 与 data_transition），
-协议与坐标定义见 docs/motion-v1.md §3。
+协议与坐标定义见 Nanodocs/Nano/car-motion.md §3。
 
 下行（11 字节）::
 
