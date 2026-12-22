@@ -169,7 +169,7 @@ class Session(object):
             self._log.warning("map 帧拒收：%s", exc)
             return []
 
-        changed = self._grid.load_map(width, height, cells)
+        changed = self._grid.load_map(width, height, cells, data.get("Geo"))
         self._round.mark_map_ready(changed)
 
         self._log.info("收到地图 %s（%dx%d，%s）",

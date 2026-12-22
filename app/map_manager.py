@@ -15,6 +15,8 @@
 """
 import hashlib
 
+from app.geo import Geo
+
 from driver import protocol
 
 STATE_WALL = 0
@@ -44,6 +46,7 @@ class MapGrid(object):
         self._height = 0
         self._masks = []
         self._digest = ""
+        self.geo = None
 
         self._server = set()      # 服务器广播的障碍 (x, y)
         self._local = set()       # 本轮本车发现的障碍，含已确认的点
@@ -134,7 +137,7 @@ class MapGrid(object):
 
     # ---------------- 变更 ----------------
 
-    def load_map(self, width, height, cells):
+    def load_map(self, width, height, cells, geo=None):
         """装载地形。返回 True 表示地形真的换了。
 
         指纹没变（同一次 Send 的重发、或重连补发）时**保留点集合**：
@@ -144,6 +147,7 @@ class MapGrid(object):
         digest = _digest_of(width, height, cells)
         changed = digest != self._digest
 
+        self.geo = Geo.parse(geo)
         self._width = width
         self._height = height
         self._masks = list(cells)
@@ -208,6 +212,7 @@ class MapGrid(object):
     def to_terrain_dict(self):
         """可读地形，结构对齐 Unity 的 Assets/MAPS/{名称}.json（多一个 MapId）。"""
         return {
+            **({"Geo": self.geo.as_dict()} if self.geo else {}),
             "MapId": self.map_id(),
             "Height": self._height,
             "Width": self._width,
@@ -222,6 +227,7 @@ class MapGrid(object):
         相邻格朝它的方向位自然变成 false。
         """
         return {
+            **({"Geo": self.geo.as_dict()} if self.geo else {}),
             "MapId": self.map_id(),
             "Height": self._height,
             "Width": self._width,

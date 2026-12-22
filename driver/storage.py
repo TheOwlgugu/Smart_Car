@@ -144,6 +144,8 @@ def format_map_doc(data):
     lines.append('  "Height": %d,' % int(data.get("Height", 0)))
     lines.append('  "Width": %d,' % int(data.get("Width", 0)))
 
+    if data.get("Geo"):
+        lines.append('  "Geo": %s,' % json.dumps(data["Geo"]))
     if cells:
         lines.append('  "Cells": [')
         last = len(cells) - 1

@@ -36,6 +36,10 @@ class DriveOutput(object):
     def fatal(self):
         return None if self._serial is None else self._serial.fatal
 
+    @property
+    def sample(self):
+        return self._link.sample if self._link else None
+
     def tick(self, now, allowed):
         """主循环每 50ms 调一次。
 

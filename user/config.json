@@ -24,6 +24,19 @@
         "max_yaw_rate": 1.0,
         "watchdog": 0.3
     },
+    "gps": {
+        "enabled": false,
+        "port": "/dev/ttyTHS1",
+        "baudrate": 9600,
+        "initial_yaw_rad": null,
+        "min_sat": 5,
+        "max_hdop": 2.5,
+        "timeout": 3.0,
+        "gain": 0.1,
+        "max_step": 0.2,
+        "jump": 10.0,
+        "hysteresis": 0.15
+    },
     "teleop": {
         "device": "/dev/input/js0",
         "deadzone": 0.15,

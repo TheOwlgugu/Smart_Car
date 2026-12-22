@@ -23,6 +23,13 @@ async def tick_loop(session, client, drive, sources, log):
         for frame in session.tick(now):
             await client.send(frame)
 
+        tracker = getattr(session, "position", None)
+        if tracker is not None:
+            try:
+                tracker.tick(session, drive.sample, now)
+            except Exception:
+                log.exception("辅助定位失败，停止定位更新")
+                session.position = None
         drive.tick(now, may_drive(session))
 
         for name, source in sources:
@@ -52,6 +59,8 @@ async def status_loop(session, client, drive, log, vision=None):
     while True:
         await asyncio.sleep(STATUS_EVERY)
         stats = session.stats
+        if getattr(session, "position", None) is not None:
+            log.info("GPS %s", session.position.summary())
         vision_text = ""
         if vision is not None:
             try:

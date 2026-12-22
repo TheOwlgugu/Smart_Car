@@ -180,12 +180,14 @@ class ChassisLink(object):
         self._clock = clock or time.monotonic
         self.telemetry = None
         self.last_rx = 0.0
+        self.sample = None
 
     def feed(self, chunk):
         """串口线程调用；可以随时调，非阻塞。"""
         for telemetry in self._parser.feed(chunk):
             self.telemetry = telemetry
             self.last_rx = self._clock()
+            self.sample = (telemetry, self.last_rx)
 
     @property
     def telemetry_age(self):

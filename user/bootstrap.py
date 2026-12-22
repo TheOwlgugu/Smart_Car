@@ -8,6 +8,8 @@ import time
 
 from app.session import Session
 from driver import car_base
+from driver.gps import GpsReader, check_port
+from runtime.position import PositionTracker
 from driver.serial_driver import SerialDriver, SerialUnavailable
 from driver.storage import Storage
 from runtime import controller
@@ -59,7 +61,7 @@ def launch(args, config, log, client_factory=None, serial_factory=None,
         return EXIT_USAGE
 
     # 从串口打开的下一步起保护其生命周期，客户端构造失败也必须关闭设备。
-    vision = None
+    vision = tracker = None
     try:
         log.info("carId=%s 目标=%s 车型=%s 速度上限=%.2f m/s", car_id, uri, car.MODE, limit)
         client = client_factory(
@@ -69,15 +71,37 @@ def launch(args, config, log, client_factory=None, serial_factory=None,
             on_disconnect=lambda: on_disconnect(session, drive, log),
         )
         vision = start_vision(config, motion, log, vision_factory)
+        tracker = start_gps(config, motion, log)
+        session.position = tracker
         sources = obstacle_sources(vision, args.inject, log)
         controller.run(session, client, drive, sources, log, vision)
     finally:
         try:
             drive.shutdown()
         finally:
-            stop_vision(vision, log)
+            try:
+                stop_vision(vision, log)
+            finally:
+                if tracker:
+                    tracker.reader.stop()
 
     return EXIT_SERIAL_FATAL if drive.fatal is not None else EXIT_OK
+
+
+def start_gps(config, motion, log):
+    try:
+        cfg = config.get("gps") or {}
+        if cfg.get("enabled") is not True:
+            return None
+        port = cfg.get("port", "/dev/ttyTHS1")
+        check_port(port, motion.get("port") or DEFAULT_PORT)
+        reader = GpsReader(port, cfg.get("baudrate", 9600))
+        tracker = PositionTracker(reader, motion.get("cell_size", 1.), cfg)
+        reader.start()
+        return tracker
+    except Exception:
+        log.exception("GPS 初始化失败，停用辅助定位")
+        return None
 
 
 def build_session(car_id, storage, log):
