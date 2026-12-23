@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""本地落盘：`MAP/map/Map.json`、`MAP/meta/M.json`、`MAP/Tmap.json`、`temp/Map.wire.json`。
+"""本地落盘：`MAP/map/Map.json`、`MAP/meta/M.json`、`MAP/Tmap.json`、
+`MAP/path/path<X>.<Y>.json`、`temp/Map.wire.json`。
 
 只负责"原子写 + 可读格式"，不含任何业务判断。
 
@@ -18,6 +19,7 @@ logger = logging.getLogger("nano.storage")
 
 MAP_SUBDIR = ("MAP", "map")
 META_SUBDIR = ("MAP", "meta")
+PATH_SUBDIR = ("MAP", "path")
 TEMP_SUBDIR = ("temp",)
 
 MAP_FILE = "Map.json"
@@ -38,6 +40,7 @@ class Storage(object):
 
         self.map_dir = os.path.join(self.root, *MAP_SUBDIR)
         self.meta_dir = os.path.join(self.root, *META_SUBDIR)
+        self.path_dir = os.path.join(self.root, *PATH_SUBDIR)
         self.temp_dir = os.path.join(self.root, *TEMP_SUBDIR)
 
         self.map_path = os.path.join(self.map_dir, MAP_FILE)
@@ -48,7 +51,7 @@ class Storage(object):
     # ---------------- 目录 ----------------
 
     def ensure(self):
-        for path in (self.map_dir, self.meta_dir, self.temp_dir):
+        for path in (self.map_dir, self.meta_dir, self.temp_dir, self.path_dir):
             try:
                 _makedirs(path)
             except OSError as exc:
@@ -59,7 +62,7 @@ class Storage(object):
     def cleanup(self):
         """清掉上次崩溃留下的 *.tmp 残片。"""
         removed = 0
-        for path in (self.map_dir, self.meta_dir, self.temp_dir):
+        for path in (self.map_dir, self.meta_dir, self.temp_dir, self.path_dir):
             try:
                 names = os.listdir(path)
             except OSError:
@@ -96,6 +99,39 @@ class Storage(object):
     def on_tmap(self, grid):
         """重建合成图。障碍格会被写成 R=false。"""
         return self._write(self.tmap_path, format_map_doc(grid.to_tmap_dict()))
+
+    # ---------------- 寻路结果 ----------------
+
+    def on_path(self, doc):
+        """写一份寻路结果：`MAP/path/path<version>.json`（原子写）。"""
+        version = str(doc.get("version", "")).strip()
+        if not version:
+            self.log.error("path 文档缺 version，不写")
+            return False
+        path = os.path.join(self.path_dir, "path%s.json" % version)
+        return self._write(path, format_path_doc(doc))
+
+    def clear_paths(self):
+        """换图时清掉 MAP/path 里的历史寻路文件（只删本目录的 path*.json）。"""
+        removed = 0
+        try:
+            names = os.listdir(self.path_dir)
+        except OSError:
+            return 0
+        for name in names:
+            if not name.startswith("path"):
+                continue
+            if not (name.endswith(".json") or name.endswith(".json.tmp")):
+                continue
+            try:
+                os.remove(os.path.join(self.path_dir, name))
+                removed += 1
+            except OSError:
+                pass
+        return removed
+
+    def read_path(self, version):
+        return _read_json(os.path.join(self.path_dir, "path%s.json" % version), self.log)
 
     # ---------------- 读（只给调试 / --preload 用） ----------------
 
@@ -181,6 +217,11 @@ def format_meta_doc(data):
 
     lines.append("}")
     return "\n".join(lines) + "\n"
+
+
+def format_path_doc(data):
+    """寻路结果：标准 JSON（按 key 排序，读起来 diff 稳定）。"""
+    return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
 def _format_cell(cell):

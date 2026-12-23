@@ -49,11 +49,14 @@ def launch(args, config, log, client_factory=None, serial_factory=None,
         motion = config.get("motion") or {}
         if not isinstance(motion, dict):
             raise ValueError("motion 配置必须是对象")
+        path_cfg = config.get("path") or {}
+        if not isinstance(path_cfg, dict):
+            raise ValueError("path 配置必须是对象")
         car = car_base.load_car_driver(
             motion.get("car_mode") or DEFAULT_CAR_MODE, motion, log)
         limit = speed_limit(motion, car.CAPS)
         source = build_speed_source(args, limit, log)
-        session = build_session(car_id, storage, log)
+        session = build_session(car_id, storage, log, path_cfg)
         drive = open_drive(car, motion, source, log, serial_factory)
     except (car_base.CarDriverError, SerialUnavailable, OSError, KeyError,
             TypeError, ValueError) as exc:
@@ -104,7 +107,7 @@ def start_gps(config, motion, log):
         return None
 
 
-def build_session(car_id, storage, log):
+def build_session(car_id, storage, log, path_config=None):
     """创建存储目录并清理上次中断的临时文件。会话只使用存储回调。"""
     if storage is None:
         storage = Storage(project_root())
@@ -113,7 +116,8 @@ def build_session(car_id, storage, log):
     if removed:
         log.info("清理了 %d 个残留临时文件", removed)
     log.info("存储 %s", storage.describe())
-    return Session(car_id, storage=storage)
+    turn_penalty = (path_config or {}).get("turn_penalty", 1.0)
+    return Session(car_id, storage=storage, turn_penalty=float(turn_penalty))
 
 
 def speed_limit(motion, caps):

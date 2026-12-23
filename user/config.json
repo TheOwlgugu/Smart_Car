@@ -24,6 +24,9 @@
         "max_yaw_rate": 1.0,
         "watchdog": 0.3
     },
+    "path": {
+        "turn_penalty": 1.0
+    },
     "gps": {
         "enabled": false,
         "port": "/dev/ttyTHS1",
