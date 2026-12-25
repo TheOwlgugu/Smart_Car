@@ -179,7 +179,7 @@ class CellSizeThreeTests(unittest.TestCase):
         self.assertTrue(m.done)
         self.assertLessEqual(goal_error(m, (1, 0)), 0.2 * 3.0)
         self.assertAlmostEqual(m._lookahead, 2.4)
-        self.assertAlmostEqual(m._arrive, 0.45)
+        self.assertAlmostEqual(m._arrive, 0.15)
 
     def test_feedback_corrects_lateral_offset(self):
         # 起点格中心 (1.5,1.5) 向 y 左偏 0.5 m

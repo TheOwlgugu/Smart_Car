@@ -31,7 +31,7 @@ ZERO = Velocity(0.0, 0.0, 0.0)
 
 # ---- 台架初值，待实测回填（open-decisions §B1–B4；别当标定结论） ----
 LOOKAHEAD_CELLS = 0.8      # Ld，格（§5 建议值）
-ARRIVE_CELLS = 0.15        # 到点判据，格（验收上限 0.2 格；实停阈值收紧到 0.15）
+ARRIVE_CELLS = 0.05        # 到点判据，格（验收上限 0.2 格；自适应前视后收到 0.05）
 CORNER_SLOW_CELLS = 1.0    # 离拐点多少格开始降速
 CORNER_MIN_FACTOR = 0.35   # 紧贴拐点时的最低速度系数
 GOAL_SLOW_CELLS = 0.2      # 距终点多少格开始滑入（3 m 格下=0.6 m，不能太大否则整格都在爬）
@@ -231,7 +231,13 @@ class Motion(object):
         nearest = self._nearest_s()
         if nearest > self._s:
             self._s = nearest
-        target_s = min(self._total, self._s + self._lookahead)
+        # 终点附近自适应缩短前视：目标还是终点，但转向增益不再被 2.4 m 的 Ld 稀释。
+        # d_goal → 小的时候 Ld_eff 收小（下限 0.15 格），否则纯追踪在终点会绕圈，
+        # 只能靠 0.2 格的到点半径粗粗停住。2026-12-25 仿真：收到 0.05 格仍能收敛。
+        ld = self._lookahead
+        if d_goal < ld:
+            ld = max(0.15 * self._cell_size, d_goal)
+        target_s = min(self._total, self._s + ld)
         tx, ty = self._point_at(target_s)
         alpha = _wrap(math.atan2(ty - self._pose.y, tx - self._pose.x)
                       - self._pose.yaw)
@@ -240,9 +246,9 @@ class Motion(object):
         v = self._max_speed
         # 纯追踪的转向需求 + 侧向（曲率）降速。
         if abs(sin_a) > 1e-9:
-            v = min(v, self._max_yaw_rate * self._lookahead
+            v = min(v, self._max_yaw_rate * ld
                     / (2.0 * abs(sin_a)))
-        kappa = 2.0 * sin_a / self._lookahead
+        kappa = 2.0 * sin_a / ld
         v = v / (1.0 + CURVATURE_GAIN * abs(kappa) * self._cell_size)
         # 到拐点前线性降速，拐点处最低 CORNER_MIN_FACTOR 倍。
         d_corner = self._corner_ahead()
@@ -258,7 +264,7 @@ class Motion(object):
 
         if v <= 0.0:
             return ZERO
-        wz = 2.0 * v * sin_a / self._lookahead
+        wz = 2.0 * v * sin_a / ld
         wz += self._steer_trim * v
         if wz > self._max_yaw_rate:
             wz = self._max_yaw_rate
