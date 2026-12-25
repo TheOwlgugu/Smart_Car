@@ -22,6 +22,7 @@
         "cell_size": 1.04,
         "max_speed": 0.5,
         "max_yaw_rate": 1.0,
+        "steer_trim": 0.2,
         "watchdog": 0.3
     },
     "path": {

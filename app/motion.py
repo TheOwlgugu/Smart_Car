@@ -59,12 +59,14 @@ class Motion(object):
 
     def __init__(self, path=None, cell_size=1.0, max_speed=0.5,
                  max_yaw_rate=1.0, lookahead=LOOKAHEAD_CELLS,
-                 arrive=ARRIVE_CELLS, log=None):
+                 arrive=ARRIVE_CELLS, steer_trim=0.0, log=None):
         self._cell_size = float(cell_size)
         self._max_speed = abs(float(max_speed))
         self._max_yaw_rate = abs(float(max_yaw_rate))
         self._lookahead = float(lookahead) * self._cell_size
         self._arrive = float(arrive) * self._cell_size
+        # 转向零位前馈：wz += steer_trim * vx（(rad/s)/(m/s)）。标定值走 config；默认 0。
+        self._steer_trim = float(steer_trim)
         if self._cell_size <= 0.0 or self._lookahead <= 0.0 or self._arrive < 0.0:
             raise ValueError("cell_size / lookahead 必须为正，arrive 不能为负")
         self._log = log or logger
@@ -257,6 +259,7 @@ class Motion(object):
         if v <= 0.0:
             return ZERO
         wz = 2.0 * v * sin_a / self._lookahead
+        wz += self._steer_trim * v
         if wz > self._max_yaw_rate:
             wz = self._max_yaw_rate
         elif wz < -self._max_yaw_rate:

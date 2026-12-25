@@ -152,6 +152,20 @@ class TrackingTests(unittest.TestCase):
         self.assertTrue(any(0.0 < v.vx < 0.5 for _, _, v, _ in trace),
                         "弯道中应出现低于 max_speed 的速度")
 
+    def test_steer_trim_adds_proportional_left_yaw(self):
+        m = Motion([(0, 0), (1, 0)], steer_trim=0.2)
+        m.observe(Telemetry(0, 0, 0), 0.0)
+        m.arm(0.0)
+        v = m.tick(0.0)
+        self.assertAlmostEqual(v.wz, 0.2 * v.vx, places=9)
+        self.assertGreater(v.wz, 0.0)
+
+    def test_steer_trim_defaults_to_zero(self):
+        m = Motion([(0, 0), (1, 0)])
+        m.observe(Telemetry(0, 0, 0), 0.0)
+        m.arm(0.0)
+        self.assertEqual(m.tick(0.0).wz, 0.0)
+
     def test_velocity_is_tuple_compatible(self):
         m = Motion([(0, 0), (1, 0)])
         m.observe(Telemetry(0, 0, 0), 0.0)

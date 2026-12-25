@@ -114,7 +114,8 @@ class TestCells(DriveCliCase):
 
         self.assertEqual(code, 0, output)
         self.assert_ends_parked(driver)
-        self.assertIn((0.2, 0.0, 0.0), driver.commanded(), "必须真的下发过速度")
+        # config: steer_trim=0.2 → wz_trim = 0.2 * vx = 0.04
+        self.assertIn((0.2, 0.0, 0.04), driver.commanded(), "必须真的下发过速度")
         self.assertIn("直行完成", output)
 
     def test_cell_size_override(self):
@@ -136,7 +137,8 @@ class TestStraight(DriveCliCase):
         code, output = run_cli(["--port", "/dev/fake", "--straight", "-1.0",
                                 "--speed", "0.2", "--skip-wait"])
         self.assertEqual(code, 0, output)
-        self.assertIn((-0.2, 0.0, 0.0), self.last_driver().commanded())
+        # 倒车：trim 随 vx 反号。
+        self.assertIn((-0.2, 0.0, -0.04), self.last_driver().commanded())
 
 
 class TestArc(DriveCliCase):
@@ -146,8 +148,15 @@ class TestArc(DriveCliCase):
         self.assertEqual(code, 0, output)
         driver = self.last_driver()
         self.assert_ends_parked(driver)
-        # 半径 0.5 m、速度 0.2 m/s -> 0.4 rad/s
-        self.assertIn((0.2, 0.0, 0.4), driver.commanded())
+        # 半径 0.5 m、速度 0.2 m/s -> 0.4 rad/s，再加 steer_trim 0.2*0.2=0.04
+        self.assertIn((0.2, 0.0, 0.44), driver.commanded())
+
+    def test_steer_trim_can_be_overridden_to_zero(self):
+        code, output = run_cli(["--port", "/dev/fake", "--cells", "2",
+                                "--speed", "0.2", "--steer-trim", "0",
+                                "--skip-wait"])
+        self.assertEqual(code, 0, output)
+        self.assertIn((0.2, 0.0, 0.0), self.last_driver().commanded())
 
     def test_arc_below_min_radius_warns(self):
         code, output = run_cli(["--port", "/dev/fake", "--arc", "0.2", "45",

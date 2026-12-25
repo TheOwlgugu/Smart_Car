@@ -68,6 +68,8 @@ def parse_args(argv=None):
     parser.add_argument("--car-mode", default=None, help="车驱动插件名，默认取 config")
     parser.add_argument("--speed", type=float, default=DEFAULT_SPEED, help="线速度 m/s")
     parser.add_argument("--cell-size", type=float, default=None, help="1 格多少米，默认取 config")
+    parser.add_argument("--steer-trim", type=float, default=None,
+                        help="覆盖 config 的 steer_trim（(rad/s)/(m/s)，wz_trim=steer_trim*vx；--raw 不加）")
     parser.add_argument("--skip-wait", action="store_true", help="不等待底盘开机屏蔽期")
     parser.add_argument("--verbose", action="store_true", help="打印每一帧下行指令")
 
@@ -230,7 +232,9 @@ def _drive_until_distance(target, args, driver, car, link, odometer, started):
             print("")
             return False, problem
 
-        driver.set_frame(car.encode_velocity(direction * speed, 0.0, 0.0))
+        # 转向零位前馈：按标定的 steer_trim 补一点与 vx 成比例的 wz（倒车时自动反号）。
+        trim_wz = args.steer_trim * direction * speed
+        driver.set_frame(car.encode_velocity(direction * speed, 0.0, trim_wz))
         odometer.update(link.telemetry)
         show(describe(link.telemetry, odometer, time.monotonic() - started))
         time.sleep(LOOP_PERIOD)
@@ -245,7 +249,8 @@ def _drive_until_heading(radius, degrees, args, driver, car, link, odometer, sta
         print("注意：半径 %.2f m 小于该车最小转弯半径 %.2f m，实际会走更大的圈"
               % (radius, car.CAPS.min_turn_radius))
 
-    omega = speed / radius * (1.0 if degrees >= 0 else -1.0)
+    omega = (speed / radius * (1.0 if degrees >= 0 else -1.0)
+             + args.steer_trim * speed)
     target = math.radians(abs(degrees))
     expected = target * radius / max(speed, 1e-3)
     deadline = started + expected * TIMEOUT_FACTOR + TIMEOUT_MARGIN
@@ -302,6 +307,8 @@ def main(argv=None):
     args.port = args.port or config.get("port") or DEFAULT_PORT
     args.baud = args.baud or int(config.get("baudrate") or 115200)
     args.cell_size = args.cell_size or float(config.get("cell_size") or DEFAULT_CELL_SIZE)
+    if args.steer_trim is None:
+        args.steer_trim = float(config.get("steer_trim") or 0.0)
     car_mode = args.car_mode or config.get("car_mode") or "wheeltec_r550"
 
     try:
@@ -314,8 +321,8 @@ def main(argv=None):
             abs(v) > car.max_wheel_speed for v in args.raw):
         logger.warning("速度超过底盘限幅 %.1f m/s，会被夹住", car.max_wheel_speed)
 
-    print("车 %s，串口 %s @%d，1 格 = %.2f m"
-          % (car.MODE, args.port, args.baud, args.cell_size))
+    print("车 %s，串口 %s @%d，1 格 = %.2f m，steer_trim = %+.2f"
+          % (car.MODE, args.port, args.baud, args.cell_size, args.steer_trim))
 
     link = car_base.ChassisLink(car)
     driver = SerialDriver(args.port, args.baud,
