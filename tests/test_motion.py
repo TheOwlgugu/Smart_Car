@@ -14,13 +14,16 @@ Telemetry = namedtuple("Telemetry", "vx vy wz")
 
 
 def drive(points, dt=0.05, limit=5000, pause_at=None, pause_for=0.0,
-          max_speed=0.5, max_yaw_rate=1.0, cell_size=1.0):
+          max_speed=0.5, max_yaw_rate=1.0, cell_size=1.0,
+          steer_trim=0.0, initial_pose=None, bias=0.0):
     """理想执行器：命令 vx/wz 下一帧就变成遥测；返回 (motion, trace)。"""
     n = sum(abs(b[0] - a[0]) + abs(b[1] - a[1])
             for a, b in zip(points, points[1:]))
     # 展开后逐格统计（传进来可以是压缩拐点，上面这种算法对直线/折线都成立）
     motion = Motion(points, cell_size=cell_size, max_speed=max_speed,
-                    max_yaw_rate=max_yaw_rate)
+                    max_yaw_rate=max_yaw_rate, steer_trim=steer_trim)
+    if initial_pose is not None:
+        motion._pose = type(motion.pose)(*initial_pose)
     t = 0.0
     motion.observe(Telemetry(0.0, 0.0, 0.0), t)
     motion.arm(t)
@@ -38,7 +41,8 @@ def drive(points, dt=0.05, limit=5000, pause_at=None, pause_for=0.0,
         v = motion.tick(t)
         trace.append((t, motion.pose, v, motion._s))
         t += dt
-        motion.observe(Telemetry(v.vx, v.vy, v.wz), t)
+        # bias = 底盘实际多出来的恒定偏航率（模拟机械右偏）。
+        motion.observe(Telemetry(v.vx, v.vy, v.wz + bias), t)
         if motion.done:
             break
     return motion, trace
@@ -165,6 +169,36 @@ class TrackingTests(unittest.TestCase):
         m.observe(Telemetry(0, 0, 0), 0.0)
         m.arm(0.0)
         self.assertEqual(m.tick(0.0).wz, 0.0)
+
+
+class CellSizeThreeTests(unittest.TestCase):
+    """格=3 m：Ld/到点阈值都按格缩放；有扰动时靠反馈走小 S 纠回来。"""
+
+    def test_one_cell_hop_at_three_metres(self):
+        m, _ = drive([(0, 0), (1, 0)], cell_size=3.0)
+        self.assertTrue(m.done)
+        self.assertLessEqual(goal_error(m, (1, 0)), 0.2 * 3.0)
+        self.assertAlmostEqual(m._lookahead, 2.4)
+        self.assertAlmostEqual(m._arrive, 0.6)
+
+    def test_feedback_corrects_lateral_offset(self):
+        # 起点格中心 (1.5,1.5) 向 y 左偏 0.5 m
+        m, _ = drive([(0, 0), (1, 0)], cell_size=3.0,
+                     initial_pose=(1.5, 2.0, 0.0))
+        self.assertTrue(m.done)
+        self.assertLessEqual(goal_error(m, (1, 0)), 0.6)
+
+    def test_feedback_corrects_initial_yaw_error(self):
+        m, _ = drive([(0, 0), (1, 0)], cell_size=3.0,
+                     initial_pose=(1.5, 1.5, math.radians(10.0)))
+        self.assertTrue(m.done)
+        self.assertLessEqual(goal_error(m, (1, 0)), 0.6)
+
+    def test_feedback_corrects_constant_right_yaw_bias(self):
+        # 不加 trim，模拟机械右偏 -0.025 rad/s；纯追踪应靠反馈纠回到 0.2 格内。
+        m, _ = drive([(0, 0), (1, 0)], cell_size=3.0, bias=-0.025)
+        self.assertTrue(m.done)
+        self.assertLessEqual(goal_error(m, (1, 0)), 0.6)
 
     def test_velocity_is_tuple_compatible(self):
         m = Motion([(0, 0), (1, 0)])
