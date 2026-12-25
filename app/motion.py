@@ -31,10 +31,10 @@ ZERO = Velocity(0.0, 0.0, 0.0)
 
 # ---- 台架初值，待实测回填（open-decisions §B1–B4；别当标定结论） ----
 LOOKAHEAD_CELLS = 0.8      # Ld，格（§5 建议值）
-ARRIVE_CELLS = 0.2         # 到点判据，格（§5）
+ARRIVE_CELLS = 0.15        # 到点判据，格（验收上限 0.2 格；实停阈值收紧到 0.15）
 CORNER_SLOW_CELLS = 1.0    # 离拐点多少格开始降速
 CORNER_MIN_FACTOR = 0.35   # 紧贴拐点时的最低速度系数
-GOAL_SLOW_CELLS = 0.8      # 距终点多少格开始滑入
+GOAL_SLOW_CELLS = 0.2      # 距终点多少格开始滑入（3 m 格下=0.6 m，不能太大否则整格都在爬）
 GOAL_MIN_FACTOR = 0.2      # 滑入段最低速度系数（不能正好 0，否则只渐近不到点）
 CURVATURE_GAIN = 1.0       # 曲率降速：v /= 1 + gain*|κ|（κ=2 sinα / Ld）
 TELEMETRY_TIMEOUT = 1.0    # 遥测超过多久没更新算中断（§6：停 + 报错）
